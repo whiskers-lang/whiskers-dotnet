@@ -207,8 +207,50 @@ public class RendererTests
     [Fact] public void CurrentContext_RendersCurrentValue() =>
         Assert.Equal("x", Render("{{#items}}{{.}}{{/items}}", D(("items", new object?[] { "x" }))));
 
-    [Fact] public void Poco_ResolvesByPropertyNameIgnoreCase() =>
-        Assert.Equal("Alice", Render("{{name}}", new { Name = "Alice" }));
+    public static IEnumerable<object[]> CaseInsensitiveLookupData()
+    {
+        yield return [new Dictionary<string, object?>(StringComparer.OrdinalIgnoreCase) { ["Prod"] = "matched" }];
+        yield return [new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase) { ["Prod"] = "matched" }];
+        yield return [new System.Collections.Hashtable(StringComparer.OrdinalIgnoreCase) { ["Prod"] = "matched" }];
+        yield return [new { Prod = "matched" }];
+    }
+
+    [Theory]
+    [MemberData(nameof(CaseInsensitiveLookupData))]
+    public void KeyLookup_RequiresExactCase(object data)
+    {
+        Assert.Equal("|matched||matched||matched|yes", Render(
+            "{{prod}}|{{Prod}}|{{.prod}}|{{.Prod}}|{{@root.prod}}|{{@root.Prod}}|" +
+            "{{#prod}}wrong{{/prod}}{{#Prod}}yes{{/Prod}}", data));
+        Assert.Throws<RenderException>(() => Render("{{prod}}", data, strict: true));
+    }
+
+    [Theory]
+    [MemberData(nameof(CaseInsensitiveLookupData))]
+    public void StartingScope_RequiresExactCase(object data)
+    {
+        Assert.Equal("matched", Renderer.Render("{{.}}", data, startingPath: "Prod"));
+        Assert.Throws<RenderException>(() =>
+            Renderer.Render("unused", data, startingPath: "prod"));
+    }
+
+    [Fact]
+    public void StartingScope_CaseMismatchDoesNotEnterAncestorSection()
+    {
+        var data = new Dictionary<string, object?>(StringComparer.OrdinalIgnoreCase)
+        {
+            ["Prod"] = D(("name", "infrastructure")),
+            ["items"] = new[] { D() }
+        };
+        Assert.Equal("|infrastructure|", Renderer.Render(
+            "{{#prod}}wrong{{/prod}}|{{#Prod}}{{name}}{{/Prod}}|{{#.Prod}}wrong{{/.Prod}}",
+            data, startingPath: "items[0]"));
+
+        data.Remove("Prod");
+        data["prod"] = "ancestor";
+        Assert.Equal("ancestor|", Renderer.Render(
+            "{{prod}}|{{.prod}}", data, startingPath: "items[0]"));
+    }
 
     // --- Sections ---
 
