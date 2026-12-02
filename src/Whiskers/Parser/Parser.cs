@@ -105,6 +105,7 @@ public sealed class Parser(IReadOnlyList<Token> tokens, string source = "")
     {
         Advance(); // consume sigil
         var key = ParseKeypath();
+        var args = ParseArguments();
 
         string? alias = null;
         if (Current().Kind == TokenKind.Colon)
@@ -116,7 +117,6 @@ public sealed class Parser(IReadOnlyList<Token> tokens, string source = "")
                 throw new ParseException($"Alias '{alias}' duplicates an alias from an enclosing section at position {aliasToken.Position}");
         }
 
-        var args = ParseArguments();
         Consume(TokenKind.CloseTag);
         int contentStart = Current().Position;
         string openDelim  = _openDelim;

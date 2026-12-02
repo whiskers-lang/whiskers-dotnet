@@ -113,6 +113,29 @@ public class ParserTests
         Assert.Equal("item", node.Alias);
     }
 
+    [Theory]
+    [InlineData("{{#fn \"label:inside\" 42 *user.name : result }}{{/fn}}")]
+    [InlineData("{{=<% %>=}}<%#fn \"label:inside\" 42 *user.name : result %><%/fn%>")]
+    public void NamedScope_FollowsAllLambdaArguments(string template)
+    {
+        var node = Assert.IsType<SectionNode>(Parse(template).Children.Last());
+        Assert.Equal("result", node.Alias);
+        Assert.Equal(3, node.Arguments.Count);
+        Assert.Equal("label:inside", Assert.IsType<StringArgument>(node.Arguments[0]).Value);
+        Assert.Equal("42", Assert.IsType<NumberArgument>(node.Arguments[1]).Value);
+        Assert.Equal("user.name", Assert.IsType<VariableArgument>(node.Arguments[2]).Key);
+    }
+
+    [Theory]
+    [InlineData("{{#fn :result \"value\"}}{{/fn}}")]
+    [InlineData("{{#fn 42 :result *value}}{{/fn}}")]
+    [InlineData("{{#fn :first :second}}{{/fn}}")]
+    [InlineData("{{=<% %>=}}<%#fn :result 42%><%/fn%>")]
+    public void NamedScope_RejectsAnythingAfterAlias(string template)
+    {
+        Assert.Throws<ParseException>(() => Parse(template));
+    }
+
     [Fact]
     public void LambdaStringArg_ParsesCorrectly()
     {
