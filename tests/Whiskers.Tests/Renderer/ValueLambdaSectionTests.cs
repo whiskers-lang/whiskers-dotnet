@@ -93,7 +93,7 @@ public class ValueLambdaSectionTests
             }),
         };
         Assert.Equal("Child/Child/Parent", Renderer.Render(
-            "{{#item}}{{#value :result key \"two words\" 42 3.14 *key *@root.key}}" +
+            "{{#item}}{{#value key \"two words\" 42 3.14 *key *@root.key :result}}" +
             "{{result.name}}/{{name}}/{{title}}{{/value}}{{/item}}", data));
         Assert.Equal(1, calls);
     }
