@@ -168,6 +168,89 @@ public class RendererTests
         Assert.Throws<RenderException>(() => Renderer.Render("unused", null, startingPath: "missing"));
     }
 
+    [Theory]
+    [InlineData(true, "example|westus|outer|infrastructure|eastus")]
+    [InlineData(false, "example|westus|||eastus")]
+    public void StartingScope_AncestorInheritanceIsConfigurable(bool inheritAncestors, string expected)
+    {
+        var selected = new Dictionary<string, object?>(StringComparer.OrdinalIgnoreCase)
+        {
+            ["region"] = "westus",
+            ["engines"] = new[] { D(("name", "example")) }
+        };
+        var data = D(
+            ("deploymentLabel", "outer"),
+            ("prod", D(("name", "infrastructure"))),
+            ("Engine", D(("Prod", selected))),
+            ("OtherService", D(("Prod", D(("region", "eastus"))))));
+
+        Assert.Equal(expected, Renderer.Render(
+            "{{#engines}}{{name}}|{{region}}|{{deploymentLabel}}|{{#prod}}{{name}}{{/prod}}|" +
+            "{{@root.OtherService.Prod.region}}{{/engines}}",
+            data, startingPath: "Engine.Prod",
+            options: new RenderOptions(InheritStartingPathAncestors: inheritAncestors)));
+    }
+
+    [Fact]
+    public void StartingScope_BoundedPartialsAndLambdasRetainBoundaryAndRoot()
+    {
+        var data = D(
+            ("outside", "root"),
+            ("scope", D(("name", "local"), ("items", new[] { D() }))),
+            ("wrap", (Func<string, Func<string, string>, object>)((raw, render) => render(raw))),
+            ("template", (Func<string, string>)(raw => raw)));
+        const string body = "{{#items}}{{name}}/{{outside}}/{{@root.outside}}{{/items}}";
+        var partials = new MockPartials(("item", body));
+        Assert.Equal("local//root|local//root|local//root|root", Renderer.Render(
+            "{{>item}}|{{#@root.wrap}}" + body + "{{/@root.wrap}}|" +
+            "{{#@root.template}}" + body + "{{/@root.template}}|" +
+            "{{#@root}}{{outside}}{{/@root}}",
+            data, partials, startingPath: "scope",
+            options: new RenderOptions(InheritStartingPathAncestors: false)));
+    }
+
+    [Theory]
+    [InlineData("items[0]", "||root")]
+    [InlineData("items", "|1|root")]
+    [InlineData("text", "|6|root")]
+    [InlineData("child", "||root")]
+    public void StartingScope_BoundedSelectionExcludesAncestorsForAllValueKinds(string path, string expected)
+    {
+        var item = D(("value", "selected"));
+        var items = new[] { item };
+        object? selected = path switch
+        {
+            "items[0]" => item,
+            "items" => items,
+            "text" => "scalar",
+            _ => null
+        };
+        var data = D(("outside", "root"), ("items", items), ("text", "scalar"), ("child", null),
+            ("inspect", (Func<object?, string, object>)((context, _) =>
+            {
+                Assert.Same(selected, context);
+                return "";
+            })));
+
+        Assert.Equal(expected, Renderer.Render(
+            "{{#@root.inspect}}{{/@root.inspect}}{{outside}}|{{Length}}|{{@root.outside}}",
+            data, startingPath: path,
+            options: new RenderOptions(InheritStartingPathAncestors: false)));
+    }
+
+    [Fact]
+    public void StartingScope_BoundedMissingNamesRespectStrictMode()
+    {
+        const string template = "{{outside}}";
+        var ast = new Parser(new Lexer(template).Tokenize(), template).Parse();
+        var renderer = new Renderer(options: new RenderOptions(
+            StrictMode: true, InheritStartingPathAncestors: false));
+        var data = D(("outside", "root"), ("scope", D()));
+
+        Assert.Throws<RenderException>(() => renderer.Render(ast, data, "scope"));
+        Assert.Equal("root", renderer.Render(ast, data));
+    }
+
     // --- Text and variables ---
 
     [Fact] public void PlainText_RendersAsIs() =>

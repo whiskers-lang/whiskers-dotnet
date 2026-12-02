@@ -11,10 +11,11 @@ internal sealed class ContextStack
 
     internal ContextStack(object? root)
     {
+        Root = root;
         _frames = [new Frame(root, null, null)];
     }
 
-    internal object? Root    => _frames[0].Value;
+    internal object? Root { get; }
     internal object? Current => _frames[^1].Value;
 
     // Walks past primitive frames to the nearest dictionary/object for context-aware lambdas.
@@ -37,7 +38,7 @@ internal sealed class ContextStack
 
     internal void Pop() => _frames.RemoveAt(_frames.Count - 1);
 
-    internal void Select(string path)
+    internal void Select(string path, bool inheritAncestors)
     {
         if (path.Length == 0)
             throw new RenderException("Starting path must not be empty");
@@ -67,11 +68,14 @@ internal sealed class ContextStack
                 throw new RenderException($"Starting path '{path}' could not be resolved at position {position}");
             Push(value);
 
-            if (position == path.Length) return;
+            if (position == path.Length) break;
             if (path[position] == '[') continue;
             if (path[position++] != '.' || position == path.Length || path[position] == '[')
                 throw new RenderException($"Invalid starting path '{path}'");
         }
+
+        if (!inheritAncestors)
+            _frames.RemoveRange(0, _frames.Count - 1);
     }
 
     private static (string? Key, int Index) ReadSelectionSegment(string path, ref int position)

@@ -10,11 +10,12 @@ public sealed class Renderer(IPartialLoader? partials = null, RenderOptions? opt
     private bool _strictMode;
     private int _partialDepth;
 
-    public static string Render(string template, object? data, IPartialLoader? partials = null, string? startingPath = null)
+    public static string Render(string template, object? data, IPartialLoader? partials = null, string? startingPath = null,
+        RenderOptions? options = null)
     {
         var tokens = new Lexer(template).Tokenize();
         var ast = new Parser(tokens, template).Parse();
-        return new Renderer(partials).Render(ast, data, startingPath);
+        return new Renderer(partials, options).Render(ast, data, startingPath);
     }
 
     public string Render(TemplateNode template, object? data, string? startingPath = null)
@@ -23,7 +24,7 @@ public sealed class Renderer(IPartialLoader? partials = null, RenderOptions? opt
         var sb = new StringBuilder();
         var stack = new ContextStack(data);
         if (startingPath != null)
-            stack.Select(startingPath);
+            stack.Select(startingPath, _options.InheritStartingPathAncestors);
         var stripped = StripStandalone(template.Children);
         RenderNodes(stripped, stack, sb, template.Source);
         return sb.ToString();
