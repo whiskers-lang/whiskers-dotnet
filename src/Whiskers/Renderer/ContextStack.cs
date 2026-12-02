@@ -204,18 +204,32 @@ internal sealed class ContextStack
         if (obj == null) return false;
 
         if (obj is IDictionary<string, object?> dict)
-            return dict.TryGetValue(key, out value);
+        {
+            // Compare stored keys directly so the dictionary's comparer cannot relax matching.
+            foreach (var entry in dict)
+            {
+                if (!string.Equals(entry.Key, key, StringComparison.Ordinal)) continue;
+                value = entry.Value;
+                return true;
+            }
+            return false;
+        }
 
         // Covers Dictionary<string, string>, Dictionary<string, int>, etc.
         if (obj is IDictionary nonGenericDict)
         {
-            if (!nonGenericDict.Contains(key)) return false;
-            value = nonGenericDict[key];
-            return true;
+            foreach (DictionaryEntry entry in nonGenericDict)
+            {
+                if (entry.Key is not string storedKey
+                    || !string.Equals(storedKey, key, StringComparison.Ordinal)) continue;
+                value = entry.Value;
+                return true;
+            }
+            return false;
         }
 
         var prop = obj.GetType().GetProperty(key,
-            BindingFlags.Public | BindingFlags.Instance | BindingFlags.IgnoreCase);
+            BindingFlags.Public | BindingFlags.Instance);
         if (prop == null) return false;
         value = prop.GetValue(obj);
         return true;
