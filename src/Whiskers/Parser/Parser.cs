@@ -85,6 +85,11 @@ public sealed class Parser(IReadOnlyList<Token> tokens, string source = "")
         if (Current().Kind == TokenKind.Sigil && Current().Value == "*")
             throw new ParseException("Dynamic partials are not yet supported");
         var name = ParseKeypath();
+        while (Current().Kind == TokenKind.Sigil && Current().Value == "/")
+        {
+            Advance();
+            name += "/" + ParseKeypath();
+        }
         Consume(TokenKind.CloseTag);
         return new PartialNode(name);
     }

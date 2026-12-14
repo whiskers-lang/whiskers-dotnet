@@ -18,14 +18,46 @@ public class DictionaryPartialLoaderTests
         Assert.Equal("Hello {{name}}!", loader.Load("greeting"));
     }
 
-    [Fact]
-    public void PreservesMissingAndEmptyPartials()
+    [Theory]
+    [InlineData("{{>spec/policy}}")]
+    [InlineData("{{> spec/policy }}")]
+    public void RendersExactSlashSeparatedName(string template)
     {
-        var loader = new DictionaryPartialLoader(new Dictionary<string, string> { ["empty"] = "" });
+        var loader = new DictionaryPartialLoader(new Dictionary<string, string>
+        {
+            ["spec/policy"] = "policy content",
+            ["policy"] = "wrong partial",
+            ["spec.policy"] = "wrong partial",
+        });
 
-        Assert.Null(loader.Load("missing"));
-        Assert.Equal("", loader.Load("empty"));
-        Assert.Equal("ABC", Renderer.Render("A{{> missing}}B{{> empty}}C", null, loader));
+        Assert.Equal("policy content", Renderer.Render(template, null, loader));
+    }
+
+    [Fact]
+    public void NestedPartialsUseFullRegisteredNames()
+    {
+        var loader = new DictionaryPartialLoader(new Dictionary<string, string>
+        {
+            ["spec/outer"] = "{{> first/policy}}|{{> second/policy}}|{{> spec/nested/inner}}",
+            ["first/policy"] = "first",
+            ["second/policy"] = "second",
+            ["spec/nested/inner"] = "{{name}}",
+        });
+
+        Assert.Equal("first|second|World",
+            Renderer.Render("{{> spec/outer}}", new { name = "World" }, loader));
+    }
+
+    [Theory]
+    [InlineData("missing", "empty")]
+    [InlineData("spec/missing", "spec/empty")]
+    public void PreservesMissingAndEmptyPartials(string missing, string empty)
+    {
+        var loader = new DictionaryPartialLoader(new Dictionary<string, string> { [empty] = "" });
+
+        Assert.Null(loader.Load(missing));
+        Assert.Equal("", loader.Load(empty));
+        Assert.Equal("ABC", Renderer.Render($"A{{{{> {missing}}}}}B{{{{> {empty}}}}}C", null, loader));
     }
 
     [Theory]
@@ -65,17 +97,19 @@ public class DictionaryPartialLoaderTests
     }
 
     [Theory]
-    [InlineData("\n")]
-    [InlineData("\r\n")]
-    public void PreservesStandalonePartialIndentation(string newline)
+    [InlineData("\n", "lines")]
+    [InlineData("\r\n", "lines")]
+    [InlineData("\n", "spec/lines")]
+    [InlineData("\r\n", "spec/lines")]
+    public void PreservesStandalonePartialIndentation(string newline, string name)
     {
         var loader = new DictionaryPartialLoader(new Dictionary<string, string>
         {
-            ["lines"] = $"first{newline}{{{{name}}}}{newline}",
+            [name] = $"first{newline}{{{{name}}}}{newline}",
         });
 
         Assert.Equal($"before{newline}  first{newline}  second{newline}after",
-            Renderer.Render($"before{newline}  {{{{> lines}}}}{newline}after",
+            Renderer.Render($"before{newline}  {{{{> {name}}}}}{newline}after",
                 new { name = "second" }, loader));
     }
 

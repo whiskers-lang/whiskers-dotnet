@@ -206,6 +206,28 @@ public class ParserTests
         Assert.Equal("header", node.Name);
     }
 
+    [Theory]
+    [InlineData("{{>spec/policy}}", "spec/policy")]
+    [InlineData("{{> spec/policy }}", "spec/policy")]
+    [InlineData("{{> shared/spec/policy.partial }}", "shared/spec/policy.partial")]
+    [InlineData("{{= [[ ]] =}}[[> spec/policy]]", "spec/policy")]
+    public void Partial_PreservesSlashSeparatedName(string template, string name)
+    {
+        var node = Assert.IsType<PartialNode>(Parse(template).Children.Last());
+        Assert.Equal(name, node.Name);
+    }
+
+    [Theory]
+    [InlineData("{{spec/policy}}")]
+    [InlineData("{{#spec/policy}}body{{/spec/policy}}")]
+    [InlineData("{{#spec}}body{{/spec/policy}}")]
+    [InlineData("{{> spec/}}")]
+    [InlineData("{{> spec//policy}}")]
+    public void SlashOutsidePartialNameSegments_ThrowsParseException(string template)
+    {
+        Assert.Throws<ParseException>(() => Parse(template));
+    }
+
     [Fact]
     public void SetDelimiter_ProducesSetDelimiterNode()
     {
